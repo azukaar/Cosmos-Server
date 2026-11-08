@@ -699,6 +699,9 @@ definitions:
           type: string
         type: object
       memLimit:
+        description: |-
+          MemLimit / CPUs are pointers: absent means the constraint is left as it
+          is, the convention this form already uses for DNS / NetworkMode / Volumes.
         type: string
       networkMode:
         type: string

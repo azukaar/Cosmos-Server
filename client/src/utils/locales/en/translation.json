@@ -1173,6 +1173,7 @@
 	"mgmt.servapps.newContainer.volumesTitle": "Volume Mounts",
 	"mgmt.servapps.newContainer.resourceLimitsTitle": "Resource Limits",
 	"mgmt.servapps.newContainer.memoryLimit": "Memory Limit",
+	"mgmt.servapps.newContainer.memoryLimitInvalid": "Use a size like 512m, 1g, 512mb, or a plain byte count (leave empty for unlimited)",
 	"mgmt.servapps.newContainer.cpuLimit": "CPU Limit",
 	"mgmt.servapps.newContainerTitle": "Docker Container  Setup",
 	"mgmt.servapps.overview": "Overview",
