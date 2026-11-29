@@ -29,7 +29,7 @@ node -e "
 
 # 5. Generate Go SDK client (using go run — no install needed)
 cd go-sdk
-go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@latest --config oapi-codegen.yaml ../api-docs/openapi.json
+go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.2 --config oapi-codegen.yaml ../api-docs/openapi.json
 
 # 6. Stamp Go SDK version
 sed -i "s/const Version = \".*\"/const Version = \"$VERSION\"/" version.go

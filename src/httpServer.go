@@ -821,16 +821,19 @@ func InitServer() *mux.Router {
 	oldDomains := baseMainConfig.HTTPConfig.TLSKeyHostsCached
 	// falledBack := false
 
+	// served on IPs and unknown hostnames: wildcard zones stay collapsed
+	selfDomains := utils.SelfSignedHostnames(config, domains)
+
 	// Check if self-signed certificate needs refresh
 	selfSignedNeedsRefresh := baseMainConfig.HTTPConfig.ForceHTTPSCertificateRenewal ||
 			(selfTLSCert == "" || selfTLSKey == "") ||
-			utils.HasAnyNewItem(domains, baseMainConfig.HTTPConfig.SelfTLSKeyHostsCached) ||
+			utils.HasAnyNewItem(selfDomains, baseMainConfig.HTTPConfig.SelfTLSKeyHostsCached) ||
 			!CertificateIsExpiredSoon(baseMainConfig.HTTPConfig.SelfTLSValidUntil)
-	
+
 	// Always ensure we have a valid self-signed certificate
 	if selfSignedNeedsRefresh {
-			utils.Log("Generating new self-signed TLS certificate for domains: " + strings.Join(domains, ", "))
-			pub, priv, err := utils.GenerateRSAWebCertificates(domains)
+			utils.Log("Generating new self-signed TLS certificate for domains: " + strings.Join(selfDomains, ", "))
+			pub, priv, err := utils.GenerateRSAWebCertificates(selfDomains)
 			baseMainConfig = utils.GetBaseMainConfig()
 
 			if err != nil {
@@ -838,7 +841,7 @@ func InitServer() *mux.Router {
 			} else {
 					baseMainConfig.HTTPConfig.SelfTLSCert = pub
 					baseMainConfig.HTTPConfig.SelfTLSKey = priv
-					baseMainConfig.HTTPConfig.SelfTLSKeyHostsCached = domains
+					baseMainConfig.HTTPConfig.SelfTLSKeyHostsCached = selfDomains
 					baseMainConfig.HTTPConfig.SelfTLSValidUntil = time.Now().AddDate(0, 0, 364)
 					utils.SetBaseMainConfig(baseMainConfig)
 					utils.Log("Saved new self-signed TLS certificate")

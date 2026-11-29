@@ -366,6 +366,26 @@ func ZoneCertHostnames(zone DNSZoneConfig, hosts []string) []string {
 	return names
 }
 
+// SelfSignedHostnames is what the self-signed certificate names: wildcard zones
+// collapsed like their zone certificate, so it does not list every subdomain.
+func SelfSignedHostnames(config Config, hosts []string) []string {
+	names := []string{}
+	for _, host := range hosts {
+		if !zoneableHost(zoneHost(host)) {
+			names = appendUnique(names, host)
+		}
+	}
+	for _, zone := range ResolveZones(config, hosts) {
+		if len(zone.Hosts) == 0 {
+			continue
+		}
+		for _, name := range ZoneCertHostnames(zone.DNSZoneConfig, zone.Hosts) {
+			names = appendUnique(names, name)
+		}
+	}
+	return names
+}
+
 // CertCovers reports whether a certificate issued for certHosts serves host
 func CertCovers(certHosts []string, host string) bool {
 	for _, certHost := range certHosts {
