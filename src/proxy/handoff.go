@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -78,10 +79,33 @@ type httpHandoff struct {
 
 var currentHTTPHandoff atomic.Pointer[httpHandoff]
 
+// startHTTP2 makes the server serve HTTP/2 on the ALPN "h2" connections it
+// accepts, before any Serve runs.
+//
+// An http.Server turns ALPN "h2" into HTTP/2 only if it has an HTTP/2 server,
+// and it creates one on the first Serve/ServeTLS call — with a policy that
+// differs between them: ServeTLS always creates one, plain Serve only when
+// TLSConfig already advertises "h2". Whatever runs first decides, once.
+//
+// StartHTTPHandoff starts a plain Serve alongside the TLS server, so without
+// this the loser can be the one that decides, and when a plain Serve is first
+// the HTTP/2 server is never created: the socket then accepts every browser
+// that negotiated h2 and closes it without an answer, while HTTP/1.1 keeps
+// working. Naming "h2" here gives all three paths the same answer.
+func startHTTP2(srv *http.Server) {
+	if srv.TLSConfig == nil {
+		srv.TLSConfig = &tls.Config{}
+	}
+	if !slices.Contains(srv.TLSConfig.NextProtos, "h2") {
+		srv.TLSConfig.NextProtos = append(slices.Clone(srv.TLSConfig.NextProtos), "h2")
+	}
+}
+
 // StartHTTPHandoff serves the handed-off connections with srv, over TLS
 // (srv.TLSConfig) when withTLS, and over plain HTTP in every case. Call it
 // before the socket proxy starts; srv.Shutdown closes the listeners.
 func StartHTTPHandoff(srv *http.Server, withTLS bool) {
+	startHTTP2(srv)
 	h := &httpHandoff{plain: newHandoffListener()}
 	if withTLS {
 		h.tls = newHandoffListener()
