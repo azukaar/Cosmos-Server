@@ -12,8 +12,7 @@ import (
 	"golang.org/x/net/http2"
 )
 
-// HTTP/2 for the web UI, on a server whose TLSConfig says nothing about ALPN
-// before StartHTTPHandoff — which is how startHTTPSServer builds it.
+// startHTTPSServer builds a TLSConfig that says nothing about ALPN.
 
 func h2TestServer(t *testing.T) *http.Server {
 	t.Helper()
@@ -26,8 +25,8 @@ func h2TestServer(t *testing.T) *http.Server {
 	}
 }
 
-// startTLSTestServer serves srv on a socket of its own, after whatever Serve is
-// already running, so the plain handoff listener is the one that gets there first
+// startTLSTestServer serves srv on a socket of its own, so a Serve already
+// running got to the server first
 func startTLSTestServer(t *testing.T, srv *http.Server) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -43,13 +42,8 @@ func startTLSTestServer(t *testing.T, srv *http.Server) string {
 	return ln.Addr().String()
 }
 
-// An http.Server serves ALPN "h2" only once it has an HTTP/2 server, and the
-// first Serve or ServeTLS call settles that once and for all: ServeTLS always
-// creates one, plain Serve only when TLSConfig already advertises "h2".
-// StartHTTPHandoff runs a plain Serve next to the TLS server, so it has to
-// promise HTTP/2 first — otherwise a plain handoff Serve that gets there first
-// decides for the whole server, and its socket then accepts every client that
-// negotiated h2 and closes the connection without an answer, HTTP/1.1 unaffected.
+// A plain handoff Serve must not be able to settle the server's HTTP/2 support
+// before its TLS listener does.
 func TestHandoff_PlainServeFirstKeepsHTTP2(t *testing.T) {
 	srv := h2TestServer(t)
 	StartHTTPHandoff(srv, true)
@@ -60,7 +54,7 @@ func TestHandoff_PlainServeFirstKeepsHTTP2(t *testing.T) {
 
 	addr := startTLSTestServer(t, srv)
 
-	// the symptom: the h2 socket answers instead of closing the connection
+	// the symptom: the h2 socket answers
 	req, err := http.NewRequest("GET", "https://"+addr+"/", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +69,7 @@ func TestHandoff_PlainServeFirstKeepsHTTP2(t *testing.T) {
 		t.Fatalf("answered over %s, want HTTP/2", resp.Proto)
 	}
 
-	// HTTP/1.1 on the same server: the fix must not trade one for the other
+	// HTTP/1.1 on the same server
 	conn, err := tls.Dial("tcp", addr, &tls.Config{
 		InsecureSkipVerify: true, ServerName: "vault.example.com", NextProtos: []string{"http/1.1"},
 	})
@@ -97,8 +91,7 @@ func TestHandoff_PlainServeFirstKeepsHTTP2(t *testing.T) {
 	}
 }
 
-// An HTTP-only server has no TLSConfig of its own; startHTTP2 still needs
-// somewhere to make the promise.
+// startHTTP2 must not need a TLSConfig to already exist.
 func TestHandoff_StartHTTP2WithoutTLSConfig(t *testing.T) {
 	srv := &http.Server{Handler: http.NotFoundHandler()}
 	startHTTP2(srv)
@@ -107,8 +100,7 @@ func TestHandoff_StartHTTP2WithoutTLSConfig(t *testing.T) {
 	}
 }
 
-// startHTTP2 runs on every RestartHTTPServer, and must not grow a NextProtos
-// slice that already advertises "h2".
+// startHTTP2 runs on every RestartHTTPServer.
 func TestHandoff_StartHTTP2IsIdempotent(t *testing.T) {
 	srv := h2TestServer(t)
 	startHTTP2(srv)
