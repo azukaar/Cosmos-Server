@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -78,10 +79,28 @@ type httpHandoff struct {
 
 var currentHTTPHandoff atomic.Pointer[httpHandoff]
 
+// startHTTP2 promises "h2" before any Serve can run. An http.Server serves
+// ALPN "h2" only once it has an HTTP/2 server, and the first Serve or ServeTLS
+// settles that once: ServeTLS always builds one, plain Serve only when
+// TLSConfig already names "h2". StartHTTPHandoff starts a plain Serve next to
+// the TLS server, so without this that plain Serve can settle the whole server
+// as HTTP/1.1-only, and the real socket — which keeps offering h2, from a
+// policy that never looks at whether the HTTP/2 server exists — then accepts a
+// client, finds no protocol behind it and closes, without logging anything.
+func startHTTP2(srv *http.Server) {
+	if srv.TLSConfig == nil {
+		srv.TLSConfig = &tls.Config{}
+	}
+	if !slices.Contains(srv.TLSConfig.NextProtos, "h2") {
+		srv.TLSConfig.NextProtos = append(slices.Clone(srv.TLSConfig.NextProtos), "h2")
+	}
+}
+
 // StartHTTPHandoff serves the handed-off connections with srv, over TLS
 // (srv.TLSConfig) when withTLS, and over plain HTTP in every case. Call it
 // before the socket proxy starts; srv.Shutdown closes the listeners.
 func StartHTTPHandoff(srv *http.Server, withTLS bool) {
+	startHTTP2(srv)
 	h := &httpHandoff{plain: newHandoffListener()}
 	if withTLS {
 		h.tls = newHandoffListener()
