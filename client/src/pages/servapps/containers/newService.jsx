@@ -21,11 +21,15 @@ import { LoadingButton } from '@mui/lab';
 import LogLine from '../../../components/logLine';
 import Highlighter from '../../../components/third-party/Highlighter';
 import { useTranslation } from 'react-i18next';
+import { looksLikeJsonOrHjson, parseJsonOrHjson, toHjson, toJson } from '../../../utils/hjson';
+import { HjsonFormatHint, HjsonViewToolbar, useEditorSession, useJsonDisplayPreference } from '../../../components/hjsonFormatControls';
 
 import Editor from 'react-simple-code-editor';
 import { highlight, languages } from 'prismjs/components/prism-core';
 import 'prismjs/components/prism-json';
 import 'prismjs/components/prism-yaml';
+import '../../../utils/hjsonGrammar'; // registers HJSON over 'json' last, so HJSON keys get colored
+
 import 'prismjs/themes/prism-okaidia.css';
 
 const preStyle = {
@@ -72,13 +76,39 @@ const NewDockerService = ({service, refresh, edit}) => {
   delete service['cosmos-installer'];
   delete service['x-cosmos-installer'];
 
-  const [dockerCompose, setDockerCompose] = React.useState(JSON.stringify(service, null, 2));
+  const [dockerCompose, setDockerCompose] = React.useState(toHjson(service));
+
+  // Which format the editor shows. A per-browser preference; the document itself
+  // is parsed either way, so switching never loses anything.
+  const [jsonDisplay, setJsonDisplay] = useJsonDisplayPreference();
+
+  // The editor owns its undo stack — see useEditorSession for the damage that
+  // does on a rewritten document.
+  const { editorRef, handleValueChange } = useEditorSession(dockerCompose, setDockerCompose);
+
+  // Re-render the current document in the other format; a parse failure leaves
+  // the text as it is.
+  const switchDisplay = (json) => {
+    setJsonDisplay(json);
+    try {
+      setDockerCompose(json ? toJson(parseJsonOrHjson(dockerCompose)) : toHjson(parseJsonOrHjson(dockerCompose)));
+    } catch (e) {
+      /* not parseable: nothing to reformat */
+    }
+  };
+
+  // The download is strict JSON whatever the editor shows.
+  const getExportJson = () => toJson(parseJsonOrHjson(dockerCompose));
+  const exportFilename = () => {
+    const name = (containerName || '').replace(/^\/+/, '').replace(/[^a-zA-Z0-9._-]/g, '_');
+    return (name || 'compose') + '.json';
+  };
 
   const create = () => {
     setLog([
       'Creating Service...                              ',
     ])
-    API.docker.createService(JSON.parse(dockerCompose), (newlog) => {
+    API.docker.createService(parseJsonOrHjson(dockerCompose), (newlog) => {
       setLog((old) => smartDockerLogConcat(old, newlog));
       preRef.current.scrollTop = preRef.current.scrollHeight;
       if (newlog.includes('[OPERATION SUCCEEDED]')) {
@@ -89,10 +119,8 @@ const NewDockerService = ({service, refresh, edit}) => {
     });
   }
 
-  let isJSON = false;
-  if(dockerCompose.trim().startsWith('{') && dockerCompose.trim().endsWith('}')) {
-    isJSON = true;
-  }
+  // Highlighter language follows the document type (Hjson vs YAML).
+  const isJSON = looksLikeJsonOrHjson(dockerCompose);
 
   return   <div style={{ maxWidth: '1000px', width: '100%', margin: '', position: 'relative' }}>
     <MainCard title={edit ? t('mgmt.servapps.container.compose.editServiceTitle') : t('mgmt.servapps.container.compose.createServiceButton')}>
@@ -126,10 +154,17 @@ const NewDockerService = ({service, refresh, edit}) => {
         })}
       </pre> :
       <div>
+        {!log.length && <HjsonViewToolbar
+          json={jsonDisplay} onJsonChange={switchDisplay}
+          getText={() => dockerCompose}
+          exportText={getExportJson} filename={exportFilename()}
+        />}
+        {!log.length && <HjsonFormatHint json={jsonDisplay} />}
         <Editor
+          ref={editorRef}
           value={dockerCompose}
           placeholder={t('mgmt.servapps.pasteComposeButton.pasteComposePlaceholder')}
-          onValueChange={code => setDockerCompose(code)}
+          onValueChange={handleValueChange}
           highlight={code => highlight(code, isJSON ? languages.json : languages.yaml)}
           padding={10}
           tabSize={2}
