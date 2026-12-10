@@ -2317,5 +2317,16 @@
   "mgmt.functions.form.envTitle": "Umgebung",
   "mgmt.functions.form.envHelp": "Deployment-Vorlagen können hier verwendet werden: ${db.<name>.url}, ${s3.<name>.endpoint}, ${node_name}...",
   "mgmt.functions.form.duplicateEnv": "Die Umgebungsvariable {{key}} ist zweimal gesetzt",
-  "mgmt.functions.form.advanced": "Erweitert"
+  "mgmt.functions.form.advanced": "Erweitert",
+	"components.hjsonFormat.copied": "In der aktuell angezeigten Formatierung in die Zwischenablage kopiert",
+	"components.hjsonFormat.copy": "Kopieren",
+	"components.hjsonFormat.copyTooltip": "In die Zwischenablage kopieren (wie angezeigt)",
+	"components.hjsonFormat.export": "Als JSON herunterladen",
+	"components.hjsonFormat.exportTooltip": "Als JSON herunterladen",
+	"components.hjsonFormat.hjsonHint": "Als Hjson angezeigt — menschlich lesbar, eine Obermenge von JSON.",
+	"components.hjsonFormat.hjsonSwitchAria": "Als Hjson anzeigen",
+	"components.hjsonFormat.hjsonSwitchTooltip": "Hjson (menschlich lesbares JSON) erlaubt\n…das Weglassen von Kommas\n…das Weglassen von Anführungszeichen (außer bei Leerzeichen oder den Werten <code>{{punctuation}}</code>)\n…Kommentare (mit <code>{{commentSyntax}}</code>)\n…mehrzeilige Werte (<code>{{multilineSyntax}}</code>)\nMehr Infos: <a>Hjson-Syntax</a>",
+	"components.hjsonFormat.jsonHint": "Als striktes JSON angezeigt — in jeden JSON-Parser einfügbar.",
+	"components.hjsonFormat.notJson": "Das ist kein JSON-Payload — angezeigt wird, was da ist.",
+	"components.hjsonFormat.payloadFormatLabel": "Payload-Format"
 }

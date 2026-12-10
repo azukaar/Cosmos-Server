@@ -1,6 +1,6 @@
 // material-ui
 import { LoadingButton } from '@mui/lab';
-import { Button } from '@mui/material';
+import { Button, Stack, Typography } from '@mui/material';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -9,6 +9,8 @@ import DialogTitle from '@mui/material/DialogTitle';
 import * as React from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toHjson, toJson } from '../utils/hjson';
+import { HjsonCopyButton, HjsonFormatHint, HjsonFormatToggle, useJsonDisplayPreference } from './hjsonFormatControls';
 
 const preStyle = {
   backgroundColor: '#000',
@@ -45,6 +47,34 @@ const ApiModal = ({ callback, label, processContent }) => {
     const [openModal, setOpenModal] = useState(false);
     const [content, setContent] = useState("");
     const [loading, setLoading] = useState(true);
+    const [jsonDisplay, setJsonDisplay] = useJsonDisplayPreference();
+
+    // Show API payloads as Hjson when they are JSON: much easier to read
+    // (no quotes / escaping noise), and semantically identical to the raw
+    // JSON the API returned. The JSON mode renders the payload as strict,
+    // fully compliant JSON for copy/paste into external JSON parsers.
+    const prettyContent = (raw) => {
+      if (processContent) {
+        return processContent(raw);
+      }
+      if (typeof raw !== 'string' || raw.trim() === '') {
+        return raw;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        return jsonDisplay ? toJson(parsed) : toHjson(parsed);
+      } catch (e) {
+        // Not JSON (e.g. plain logs / text) — leave as-is.
+        return raw;
+      }
+    };
+
+    // Only JSON payloads can be re-rendered.
+    const previewIsJson = (() => {
+      if (processContent || typeof content !== 'string' || content.trim() === '') return false;
+      try { JSON.parse(content); return true; } catch (e) { return false; }
+    })();
+    const isTextPreview = !previewIsJson && !processContent;
 
     const getContent = async () => {
       setLoading(true);
@@ -63,8 +93,17 @@ const ApiModal = ({ callback, label, processContent }) => {
           <DialogTitle>{t('global.refreshPage')}</DialogTitle>
           <DialogContent>
               <DialogContentText>
+                <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mb: 0.5, flexWrap: 'wrap' }}>
+                  {previewIsJson && <span style={{ marginRight: 'auto' }}>{t('components.hjsonFormat.payloadFormatLabel')}</span>}
+                  {previewIsJson && <HjsonFormatToggle value={jsonDisplay} onChange={setJsonDisplay} />}
+                  {!isTextPreview && <HjsonCopyButton getText={() => prettyContent(content)} />}
+                </Stack>
+                {previewIsJson && <HjsonFormatHint json={jsonDisplay} sx={{ mb: 0.5 }} />}
+                {isTextPreview && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                  {t('components.hjsonFormat.notJson')}
+                </Typography>}
                 <pre style={preStyle}>
-                  {processContent ? processContent(content) : content}
+                  {prettyContent(content)}
                 </pre>
               </DialogContentText>
           </DialogContent>

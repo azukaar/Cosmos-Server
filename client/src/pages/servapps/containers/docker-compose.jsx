@@ -25,6 +25,8 @@ import ResponsiveButton from '../../../components/responseiveButton';
 import UploadButtons from '../../../components/fileUpload';
 import NewDockerService from './newService';
 import yaml from 'js-yaml';
+import { looksLikeJsonOrHjson, parseJsonOrHjson, toHjson, toJson } from '../../../utils/hjson';
+import { HjsonCopyButton, HjsonExportButton, HjsonFormatHint, HjsonFormatToggle, HjsonFormatTooltip, useJsonDisplayPreference } from '../../../components/hjsonFormatControls';
 import { CosmosCollapse, CosmosFormDivider, CosmosInputPassword, CosmosInputText, CosmosSelect } from '../../config/users/formShortcuts';
 import VolumeContainerSetup from './volumes';
 import DockerContainerSetup from './setup';
@@ -467,6 +469,30 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
   const [isLoading, setIsLoading] = useState(false);
   const [openModal, setOpenModal] = useState(false);
   const [dockerCompose, setDockerCompose] = useState('');
+  // Display-only reformat of the source text: parsing always uses the source.
+  const [composeDisplay, setComposeDisplay] = useState(null);
+  const [jsonDisplay, setJsonDisplay] = useJsonDisplayPreference();
+
+  // Only JSON-ish documents can be re-rendered — drives the toggle visibility.
+  const isJsonDoc = React.useMemo(
+    () => dockerCompose !== '' && looksLikeJsonOrHjson(dockerCompose),
+    [dockerCompose]
+  );
+
+  // Re-render the pasted document as Hjson or strict JSON; one that does not
+  // parse is left alone (its error surfaces in ymlError).
+  const switchComposeDisplay = (json) => {
+    setJsonDisplay(json);
+    try {
+      const parsed = parseJsonOrHjson(dockerCompose);
+      setComposeDisplay(json ? toJson(parsed) : toHjson(parsed));
+    } catch (e) {
+      setComposeDisplay(null);
+    }
+  };
+
+  // The download is strict JSON whatever the view shows.
+  const getImportExportJson = () => toJson(parseJsonOrHjson(dockerCompose));
   const [service, setService] = useState({});
   const [ymlError, setYmlError] = useState('');
   const [serviceName, setServiceName] = useState(null);
@@ -633,7 +659,7 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
 
       let jsoned;
       if(isJson) {
-        jsoned = JSON.parse(rendered);
+        jsoned = parseJsonOrHjson(rendered);
       } else {
         jsoned = convertDockerCompose(config, serviceName, rendered, setYmlError);
         console.log('jsoned', jsoned);
@@ -796,6 +822,7 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
     setHostnames({});
     setContext({});
     setDockerCompose('');
+                setComposeDisplay(null);
     setInstaller(installerInit);
     setServiceName(null);
     resetPassword();
@@ -818,6 +845,7 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
                   const reader = new FileReader();
                   reader.onload = (e) => {
                     setDockerCompose(e.target.result);
+                setComposeDisplay(null);
                   };
                   reader.readAsText(file);
                 }}
@@ -857,12 +885,26 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
                 minRows={Math.min(detectedEnvVars.length, 5)}></TextField>
             </>)}
 
+            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flexWrap: 'wrap' }}>
+              <span style={{ marginRight: 'auto' }}>{t('mgmt.servapps.compose.composeSourceLabel')}</span>
+              {isJsonDoc && <>
+                <HjsonFormatToggle value={jsonDisplay} onChange={switchComposeDisplay}
+                  tooltip={<HjsonFormatTooltip extra={t('mgmt.servapps.compose.composeFormatsHelp')} />} />
+                <HjsonCopyButton getText={() => composeDisplay === null ? dockerCompose : composeDisplay} />
+                <HjsonExportButton getText={getImportExportJson} />
+              </>}
+            </Stack>
+            {isJsonDoc && <HjsonFormatHint json={jsonDisplay} sx={{ mt: 0.5 }} />}
+
             <TextField
               multiline
               placeholder={t('mgmt.servapps.pasteComposeButton.pasteComposePlaceholder')}
               fullWidth
-              value={dockerCompose}
-              onChange={(e) => setDockerCompose(e.target.value)}
+              value={composeDisplay === null ? dockerCompose : composeDisplay}
+              onChange={(e) => {
+                setDockerCompose(e.target.value);
+                setComposeDisplay(null);
+              }}
               sx={{...preStyle, maxHeight: detectedEnvVars.length > 0 ? '400px' : '520px'}}
               InputProps={{
                 sx: {
@@ -1080,6 +1122,7 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
           setOpenModal(false);
           setStep(0);
           setDockerCompose('');
+                setComposeDisplay(null);
           setYmlError('');
           setInstaller(false);
           setServiceName(null);

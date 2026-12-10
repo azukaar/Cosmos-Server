@@ -2317,5 +2317,16 @@
 	"mgmt.shield.whitelist.bypassGeo": "Bypass geo restrictions",
 	"mgmt.shield.whitelist.bypassIP": "Bypass URL IP restrictions",
 	"mgmt.shield.whitelist.deleteConfirm": "Remove {{ip}} from the whitelist?",
-	"mgmt.shield.whitelist.invalidIP": "Enter a valid IP address or CIDR range"
+	"mgmt.shield.whitelist.invalidIP": "Enter a valid IP address or CIDR range",
+	"components.hjsonFormat.copied": "Copied to the clipboard in the current format",
+	"components.hjsonFormat.copy": "Copy",
+	"components.hjsonFormat.copyTooltip": "Copy to clipboard (as displayed)",
+	"components.hjsonFormat.export": "Download as JSON",
+	"components.hjsonFormat.exportTooltip": "Download as JSON",
+	"components.hjsonFormat.hjsonHint": "Shown as Hjson — human readable, a superset of JSON.",
+	"components.hjsonFormat.hjsonSwitchAria": "Show as Hjson",
+	"components.hjsonFormat.hjsonSwitchTooltip": "Hjson (Human readable JSON) allows for\n...omitting commas\n...omitting quotes (except when using whitespaces or <code>{{punctuation}}</code>)\n...comments (use <code>{{commentSyntax}}</code>)\n...multiline-values (<code>{{multilineSyntax}}</code>)\nMore Infos: <a>Hjson syntax</a>",
+	"components.hjsonFormat.jsonHint": "Shown as strict JSON — pasteable into any JSON parser.",
+	"components.hjsonFormat.notJson": "This is not a JSON payload — shown as it is.",
+	"components.hjsonFormat.payloadFormatLabel": "Payload format"
 }
