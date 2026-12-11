@@ -56,6 +56,29 @@ func setComposeCommentsLabels(conf *conttype.Config, comments map[string]string)
 	}
 }
 
+// preserveComposeCommentLabels copies the cosmos.compose.* comment labels a
+// running container carries into the label set an update is about to write,
+// and returns the result. Update forms (Docker setup, volumes, network) never
+// manage comments, and the configured export hides these labels — so a save
+// from such a form, which replaces the whole label map, would otherwise
+// silently delete every persisted Hjson comment. Labels the update does carry
+// win, so an explicitly rewritten comment still takes effect.
+func preserveComposeCommentLabels(next, current map[string]string) map[string]string {
+	for k, v := range current {
+		if !strings.HasPrefix(k, composeCommentsLabelPrefix) {
+			continue
+		}
+		if _, sent := next[k]; sent {
+			continue
+		}
+		if next == nil {
+			next = make(map[string]string)
+		}
+		next[k] = v
+	}
+	return next
+}
+
 // getComposeComments collects the cosmos.compose.* labels from a container
 // config into a node path -> comment map (strips the prefix).
 func getComposeComments(conf *conttype.Config) map[string]string {

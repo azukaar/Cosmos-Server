@@ -116,7 +116,12 @@ func UpdateContainerRoute(w http.ResponseWriter, req *http.Request) {
 		}
 
 		if(form.Labels != nil) {
-			container.Config.Labels = form.Labels
+			// The form replaces the whole label map. The internal Hjson comment
+			// labels are not user config, so the update forms never carry them
+			// (and the configured export hides them): bring the ones the running
+			// container has back, or a save here silently drops every persisted
+			// Hjson comment.
+			container.Config.Labels = preserveComposeCommentLabels(form.Labels, container.Config.Labels)
 		}
 
 		if(form.PortBindings != nil) {
