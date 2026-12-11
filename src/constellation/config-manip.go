@@ -285,6 +285,9 @@ func AdjustDNS(logBuffer *lumberjack.Logger) error {
 				
 				// Check if the destination is an IP address
 				if !isIP(originalDestination) {
+					// Keep the name: nebula re-resolves it (static_map.cadence,
+					// 30s) and re-dials the peer at its new address.
+					newIP = append(newIP, destStr)
 					// get DNS record
 					dnsRecord, err := getDNSRecord(originalDestination, logger)
 					if err != nil {
