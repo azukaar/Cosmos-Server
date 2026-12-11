@@ -25,6 +25,8 @@ import ResponsiveButton from '../../../components/responseiveButton';
 import UploadButtons from '../../../components/fileUpload';
 import NewDockerService from './newService';
 import yaml from 'js-yaml';
+import { looksLikeJsonOrHjson, parseJsonOrHjson, toHjson, toJson } from '../../../utils/hjson';
+import { HjsonCopyButton, HjsonExportButton, HjsonFormatHint, HjsonFormatToggle, HjsonFormatTooltip, useJsonDisplayPreference } from '../../../components/hjsonFormatControls';
 import { CosmosCollapse, CosmosFormDivider, CosmosInputPassword, CosmosInputText, CosmosSelect } from '../../config/users/formShortcuts';
 import VolumeContainerSetup from './volumes';
 import DockerContainerSetup from './setup';
@@ -38,6 +40,7 @@ import { useTranslation } from 'react-i18next';
 import { FilePickerButton } from '../../../components/filePicker';
 import PermissionGuard from '../../../components/permissionGuard';
 import { PERM_RESOURCES } from '../../../utils/permissions';
+
 
 function checkIsOnline() {
   API.isOnline().then((res) => {
@@ -111,11 +114,21 @@ const convertDockerCompose = (config, serviceName, dockerCompose, setYmlError) =
                     volumes.push(volume);
                   } else {
                     let volumeSplit = volume.split(':');
+                    // Compose short syntax: SOURCE:TARGET[:MODE...] where MODE
+                    // may include subpath (volume subpath) and ro (read-only).
                     let volumeObj = {
                       source: volumeSplit[0],
-                      target: volumeSplit[1],
+                      target: volumeSplit[1] || "",
                       type: (volume[0] === '/' || volume[0] === '.') ? 'bind' : 'volume',
                     };
+                    const modeSegments = (volumeSplit[2] || '').split(',').map((m) => m.trim()).filter(Boolean);
+                    const subpath = modeSegments.find((m) => m.indexOf('/') > -1 || (m !== 'ro' && m !== 'rw' && m !== 'z' && m !== 'Z' && m !== 'cached' && m !== 'delegated' && m !== 'consistent'));
+                    if (subpath) {
+                      volumeObj.subpath = subpath;
+                    }
+                    if (modeSegments.includes('ro')) {
+                      volumeObj.readOnly = true;
+                    }
                     volumes.push(volumeObj);
                   }
                 });
@@ -227,10 +240,24 @@ const convertDockerCompose = (config, serviceName, dockerCompose, setYmlError) =
               }
             }
 
-            // convert command 
-            if (doc.services[key].command) {
-              if (typeof doc.services[key].command !== 'string') {
-                doc.services[key].command = doc.services[key].command.join(' ');
+            // convert command: pass through docker-compose's native form. A string is
+            // shell-form (server tokenizes into args), an array is exec-form
+            // (server uses it verbatim). Previously arrays were force-joined into
+            // a single string, which both broke exec-form commands and mangled
+            // shell quoting. Normalize stray non-string/non-array scalar values to
+            // a string, but leave genuine arrays intact.
+            if (doc.services[key].command && typeof doc.services[key].command !== 'string' && !Array.isArray(doc.services[key].command)) {
+                doc.services[key].command = String(doc.services[key].command);
+            }
+
+            // convert shm_size: docker-compose uses a byte-size string
+            // (e.g. "64mb", "1gb") — keep it as a string so the backend can
+            // parse it with the same semantics as docker-compose itself.
+            if (doc.services[key].shm_size) {
+              if (typeof doc.services[key].shm_size !== 'string') {
+                // Accept a bare number for backward compat with older compose
+                // files, but normalize it to a byte-size string (raw bytes).
+                doc.services[key].shm_size = String(doc.services[key].shm_size) + 'b';
               }
             }
 
@@ -249,21 +276,18 @@ const convertDockerCompose = (config, serviceName, dockerCompose, setYmlError) =
               }
             }
 
-            // convert healthcheck
+            // convert healthcheck: docker-compose uses duration strings
+            // (e.g. "15s", "1m30s", "5m") for interval/timeout/start_period —
+            // keep them as strings so the backend can parse them with the same
+            // semantics as docker-compose itself.
             if (doc.services[key].healthcheck) {
-              const toConvert = ["timeout", "interval", "start_period"];
-              toConvert.forEach((valT) => {
-                if(typeof doc.services[key].healthcheck[valT] === 'string') {
-                  let original = doc.services[key].healthcheck[valT];
-                  let value = parseInt(original);
-                  if (original.endsWith('m')) {
-                    value = value * 60;
-                  } else if (original.endsWith('h')) {
-                    value = value * 60 * 60;
-                  } else if (original.endsWith('d')) {
-                    value = value * 60 * 60 * 24;
-                  }
-                  doc.services[key].healthcheck[valT] = value;
+              const durationFields = ["timeout", "interval", "start_period"];
+              durationFields.forEach((valT) => {
+                const val = doc.services[key].healthcheck[valT];
+                if (typeof val === 'number' && !Number.isNaN(val)) {
+                  // Accept a bare number for backward compat with older compose
+                  // files, but normalize it to a duration string (seconds).
+                  doc.services[key].healthcheck[valT] = String(val) + 's';
                 }
               });
             }
@@ -467,6 +491,30 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
   const [isLoading, setIsLoading] = useState(false);
   const [openModal, setOpenModal] = useState(false);
   const [dockerCompose, setDockerCompose] = useState('');
+  // Display-only reformat of the source text: parsing always uses the source.
+  const [composeDisplay, setComposeDisplay] = useState(null);
+  const [jsonDisplay, setJsonDisplay] = useJsonDisplayPreference();
+
+  // Only JSON-ish documents can be re-rendered — drives the toggle visibility.
+  const isJsonDoc = React.useMemo(
+    () => dockerCompose !== '' && looksLikeJsonOrHjson(dockerCompose),
+    [dockerCompose]
+  );
+
+  // Re-render the pasted document as Hjson or strict JSON; one that does not
+  // parse is left alone (its error surfaces in ymlError).
+  const switchComposeDisplay = (json) => {
+    setJsonDisplay(json);
+    try {
+      const parsed = parseJsonOrHjson(dockerCompose);
+      setComposeDisplay(json ? toJson(parsed) : toHjson(parsed));
+    } catch (e) {
+      setComposeDisplay(null);
+    }
+  };
+
+  // The download is strict JSON whatever the view shows.
+  const getImportExportJson = () => toJson(parseJsonOrHjson(dockerCompose));
   const [service, setService] = useState({});
   const [ymlError, setYmlError] = useState('');
   const [serviceName, setServiceName] = useState(null);
@@ -633,7 +681,7 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
 
       let jsoned;
       if(isJson) {
-        jsoned = JSON.parse(rendered);
+        jsoned = parseJsonOrHjson(rendered);
       } else {
         jsoned = convertDockerCompose(config, serviceName, rendered, setYmlError);
         console.log('jsoned', jsoned);
@@ -796,6 +844,7 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
     setHostnames({});
     setContext({});
     setDockerCompose('');
+                setComposeDisplay(null);
     setInstaller(installerInit);
     setServiceName(null);
     resetPassword();
@@ -818,6 +867,7 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
                   const reader = new FileReader();
                   reader.onload = (e) => {
                     setDockerCompose(e.target.result);
+                setComposeDisplay(null);
                   };
                   reader.readAsText(file);
                 }}
@@ -857,12 +907,26 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
                 minRows={Math.min(detectedEnvVars.length, 5)}></TextField>
             </>)}
 
+            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flexWrap: 'wrap' }}>
+              <span style={{ marginRight: 'auto' }}>{t('mgmt.servapps.compose.composeSourceLabel')}</span>
+              {isJsonDoc && <>
+                <HjsonFormatToggle value={jsonDisplay} onChange={switchComposeDisplay}
+                  tooltip={<HjsonFormatTooltip extra={t('mgmt.servapps.compose.composeFormatsHelp')} />} />
+                <HjsonCopyButton getText={() => composeDisplay === null ? dockerCompose : composeDisplay} />
+                <HjsonExportButton getText={getImportExportJson} />
+              </>}
+            </Stack>
+            {isJsonDoc && <HjsonFormatHint json={jsonDisplay} sx={{ mt: 0.5 }} />}
+
             <TextField
               multiline
               placeholder={t('mgmt.servapps.pasteComposeButton.pasteComposePlaceholder')}
               fullWidth
-              value={dockerCompose}
-              onChange={(e) => setDockerCompose(e.target.value)}
+              value={composeDisplay === null ? dockerCompose : composeDisplay}
+              onChange={(e) => {
+                setDockerCompose(e.target.value);
+                setComposeDisplay(null);
+              }}
               sx={{...preStyle, maxHeight: detectedEnvVars.length > 0 ? '400px' : '520px'}}
               InputProps={{
                 sx: {
@@ -1029,9 +1093,9 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
                           Binds: [],
                           Mounts: value.volumes && Object.keys(value.volumes).map(k => {
                             return {
-                              Type: value.volumes[k].type || (k.startsWith('/') ? t('mgmt.servapps.newContainer.volumes.bindInput') : t('global.volume')),
-                              Source: value.volumes[k].source || "",
-                              Target: value.volumes[k].target || "",
+                              type: value.volumes[k].type || (k.startsWith('/') ? 'bind' : 'volume'),
+                              source: value.volumes[k].source || "",
+                              target: value.volumes[k].target || "",
                             }
                           }) || [],
                         }
@@ -1043,10 +1107,10 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
                             ...overrides[value.container_name],
                             volumes: containerInfo.volumes.map((v, k) => {
                               return {
-                                type: v.Type,
-                                source: v.Source,
-                                target: v.Target,
-                                existing: v.Type == 'volume' && volumes.find(v2 => v2.Source === v.Name),
+                                type: v.type,
+                                source: v.source,
+                                target: v.target,
+                                existing: v.type == 'volume' && volumes.find(v2 => v2.source === v.name),
                               }
                             })
                           }
@@ -1080,6 +1144,7 @@ const DockerComposeImport = ({ refresh, dockerComposeInit, installerInit, defaul
           setOpenModal(false);
           setStep(0);
           setDockerCompose('');
+                setComposeDisplay(null);
           setYmlError('');
           setInstaller(false);
           setServiceName(null);

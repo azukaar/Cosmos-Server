@@ -1,13 +1,16 @@
 import React from 'react';
-import { Alert, Checkbox, Chip, CircularProgress, Stack, Typography, useMediaQuery } from '@mui/material';
+import { Alert, FormControlLabel, Stack, Switch, Typography, useMediaQuery } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import MainCard from '../../../components/MainCard';
 import * as API from '../../../api';
 import NewDockerService from './newService';
+import { HjsonSourceToggle } from '../../../components/hjsonFormatControls';
 import { PERM_CREDENTIALS_READ } from '../../../utils/permissions';
 import { useClientInfos } from '../../../utils/hooks';
 import { useTranslation } from 'react-i18next';
 
 const ContainerComposeEdit = ({ containerInfo, config, refresh, updatesAvailable, selfName }) => {
+  const theme = useTheme();
   const isMobile = useMediaQuery((theme) => theme.breakpoints.down('sm'));
   const [isUpdating, setIsUpdating] = React.useState(false);
   const { hasPermission, hasRolePermission } = useClientInfos();
@@ -16,17 +19,23 @@ const ContainerComposeEdit = ({ containerInfo, config, refresh, updatesAvailable
   const { Name } = containerInfo;
 
   const [exportedCompose, setExportedCompose] = React.useState(null);
+  const [savedComments, setSavedComments] = React.useState(null);
+  // false = show the config the user actually set (container vs image-config
+  // diff: only explicitly-set values). true = show the live Docker runtime
+  // state (everything Docker resolved, including image defaults).
+  const [showRuntime, setShowRuntime] = React.useState(false);
 
   React.useEffect(() => {
     if (!hasPermission(PERM_CREDENTIALS_READ)) return;
-    API.docker.exportContainer(Name.replace('/', '')).then((res) => {
+    API.docker.exportContainer(Name.replace('/', ''), showRuntime ? 'runtime' : 'initial').then((res) => {
       setExportedCompose({
         services: {
           [Name.replace('/', '')]: res.data
         }
       });
+      setSavedComments(res.comments || null);
     });
-  }, [Name]);
+  }, [Name, showRuntime]);
 
   let refreshAll = refresh ? (() => refresh().then(() => {
     setIsUpdating(false);
@@ -46,7 +55,15 @@ const ContainerComposeEdit = ({ containerInfo, config, refresh, updatesAvailable
 
   return (
     <div style={{ maxWidth: '1000px', width: '100%', margin: 'auto' }}>
-      {exportedCompose && <NewDockerService edit service={exportedCompose} refresh={refreshAll} />}
+      <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+        <Typography variant="caption" color="text.secondary">
+          {t(showRuntime
+            ? 'mgmt.servapps.compose.sourceRuntimeOn'
+            : 'mgmt.servapps.compose.sourceRuntimeOff')}
+        </Typography>
+        <HjsonSourceToggle runtime={showRuntime} onChange={setShowRuntime} />
+      </Stack>
+      {exportedCompose && <NewDockerService edit service={exportedCompose} refresh={refreshAll} comments={savedComments} />}
     </div>
   );
 };
