@@ -29,6 +29,7 @@ import ResponsiveButton from "../../../components/responseiveButton";
 import { useTranslation } from 'react-i18next';
 import PermissionGuard from '../../../components/permissionGuard';
 import { PERM_RESOURCES } from '../../../utils/permissions';
+import { parseBytes, parseSwapBytes, formatBytes } from '../../../utils/bytes';
 
 const containerInfoFrom = (values) => {
   const labels = {};
@@ -112,6 +113,13 @@ const DockerContainerSetup = ({
       memLimit: containerInfo.HostConfig.Memory
         ? String(containerInfo.HostConfig.Memory)
         : '',
+      // formatBytes renders -1 as empty, which the server reads as "clear".
+      // Unlimited swap has to come back as the literal "-1" so the field can be
+      // edited without losing the setting.
+      memSwapLimit: containerInfo.HostConfig.MemorySwap === -1
+        ? '-1'
+        : formatBytes(containerInfo.HostConfig.MemorySwap),
+      memReservation: formatBytes(containerInfo.HostConfig.MemoryReservation),
       cpus: containerInfo.HostConfig.NanoCpus
         ? containerInfo.HostConfig.NanoCpus / 1e9
         : 0,
@@ -147,6 +155,30 @@ const DockerContainerSetup = ({
       }
       if (uniqueLabelKeys.length !== labelKeys.length) {
         errors.submit = t('mgmt.servapps.newContainer.label.labelNotUniqueError');
+      }
+      // A limit the server cannot parse (e.g. "512x") must not be saved: it
+      // would be sent as 0, which means unlimited, so the limit silently does
+      // nothing. parseBytes returns -1 for anything unparseable; parseSwapBytes
+      // returns null instead (it accepts docker's "-1" for unlimited swap).
+      const mem = parseBytes(values.memLimit);
+      const swap = parseSwapBytes(values.memSwapLimit);
+      const res = parseBytes(values.memReservation);
+      if (mem < 0) {
+        errors.memLimit = t('mgmt.servapps.newContainer.memoryLimitInvalid');
+      }
+      if (swap === null) {
+        errors.memSwapLimit = t('mgmt.servapps.newContainer.memoryLimitInvalid');
+      }
+      if (res < 0) {
+        errors.memReservation = t('mgmt.servapps.newContainer.memoryLimitInvalid');
+      }
+      // The same pair of rules the docker daemon enforces, checked here so a
+      // typo is an inline field error instead of a failed save.
+      if (mem > 0 && swap > 0 && swap < mem) {
+        errors.memSwapLimit = t('mgmt.servapps.newContainer.swapBelowMemoryError');
+      }
+      if (mem > 0 && res > 0 && res > mem) {
+        errors.memReservation = t('mgmt.servapps.newContainer.reservationAboveMemoryError');
       }
       OnChange && OnChange(containerInfoFrom(values));
       return errors;
@@ -445,6 +477,18 @@ const DockerContainerSetup = ({
                           name="memLimit"
                           label={t('mgmt.servapps.newContainer.memoryLimit')}
                           placeholder="e.g. 512m, 1g, or leave empty for unlimited"
+                          formik={formik}
+                        />
+                        <CosmosInputText
+                          name="memSwapLimit"
+                          label={t('mgmt.servapps.newContainer.memorySwapLimit')}
+                          placeholder="e.g. 1g total (memory + swap), -1 for unlimited swap, empty for unlimited"
+                          formik={formik}
+                        />
+                        <CosmosInputText
+                          name="memReservation"
+                          label={t('mgmt.servapps.newContainer.memoryReservation')}
+                          placeholder="e.g. 256m, soft limit, empty for none"
                           formik={formik}
                         />
                         <CosmosInputText

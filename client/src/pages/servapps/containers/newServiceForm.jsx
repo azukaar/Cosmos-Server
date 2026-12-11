@@ -19,6 +19,7 @@ import DockerTerminal from './terminal';
 import NewDockerService from './newService';
 import RouteManagement from '../../config/routes/routeman';
 import { useTranslation } from 'react-i18next';
+import { parseBytes, parseSwapBytes } from '../../../utils/bytes';
 
 const NewDockerServiceForm = () => {
   const { t } = useTranslation();
@@ -70,7 +71,6 @@ const NewDockerServiceForm = () => {
         image: containerInfo.Config.Image,
         environment: containerInfo.Config.Env,
         labels: containerInfo.Config.Labels,
-        dns: containerInfo.HostConfig.Dns,
         devices: containerInfo.HostConfig.Devices ? containerInfo.HostConfig.Devices.map((device) => {
           return `${device.PathOnHost}:${device.PathInContainer}`;
         }) : [],
@@ -88,6 +88,28 @@ const NewDockerServiceForm = () => {
       }
     },
   }
+
+  // Keys are ADDED only when set, never written as undefined. The editor
+  // stringifies this with Hjson, and Hjson renders an undefined value as the
+  // literal token "undefined", which parses back as the string "undefined" —
+  // so `dns: containerInfo.HostConfig.Dns` (undefined on a fresh container)
+  // used to reach the server as dns:"undefined" and fail to unmarshal.
+  if (containerInfo.HostConfig.Dns) service.services.container_name.dns = containerInfo.HostConfig.Dns;
+
+  // The wizard's Resource-limits fields live in HostConfig.Memory / NanoCpus
+  // (set by OnChange above). Send them as compose fields so CreateService
+  // parses them the way a hand-written compose file would.
+  const memBytes = containerInfo.HostConfig.Memory;
+  if (memBytes > 0) service.services.container_name.mem_limit = String(memBytes);
+  // Keys are added only when set (see the dns note above). Unlimited swap is
+  // the string "-1", which CreateService special-cases; CreateService parses
+  // memswap_limit as a byte size, so a byte count is sent as a string too.
+  const swapBytes = containerInfo.HostConfig.MemorySwap;
+  if (swapBytes !== 0) service.services.container_name.memswap_limit = String(swapBytes);
+  const resBytes = containerInfo.HostConfig.MemoryReservation;
+  if (resBytes > 0) service.services.container_name.mem_reservation = String(resBytes);
+  const cpus = containerInfo.HostConfig.NanoCpus;
+  if (cpus > 0) service.services.container_name.cpus = cpus / 1e9;
 
   const nav = () => <Stack
     direction="row"
@@ -163,6 +185,16 @@ const NewDockerServiceForm = () => {
                 RestartPolicy: {
                   Name: values.restartPolicy,
                 },
+                // The Docker tab has these fields, so the wizard must carry them
+                // into HostConfig — otherwise the summary page shows them and
+                // the service built below has nothing to send. parseBytes
+                // returns -1 for a typo, which is not a valid limit; drop it
+                // rather than sending a negative byte count. parseSwapBytes
+                // keeps -1, docker's "unlimited swap".
+                Memory: Math.max(parseBytes(values.memLimit), 0),
+                MemorySwap: parseSwapBytes(values.memSwapLimit) ?? 0,
+                MemoryReservation: Math.max(parseBytes(values.memReservation), 0),
+                NanoCpus: (parseFloat(values.cpus) || 0) * 1e9,
               },
             }
             setContainerInfo(newValues);

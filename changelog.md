@@ -1,4 +1,6 @@
 ## Version 0.24.0
+ - Add Memory + Swap limit and Memory soft limit (reservation) to the servapp editor, editable from the UI and via the update API
+ - Servapp resource limits now work end to end: the new-servapp wizard applies memory/CPU, and an unrelated update no longer wipes them
  - Each domain now has its own HTTPS and DynDNS settings (existing HTTPS setups are migrated automatically)
  - DynDNS: Cosmos can manage your DNS records on Cloudflare, Route53, OVH, Gandi, DigitalOcean, Hetzner, Porkbun, Namecheap, deSEC and DuckDNS
  - Lazy loading
