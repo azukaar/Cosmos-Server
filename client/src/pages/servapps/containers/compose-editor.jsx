@@ -4,6 +4,7 @@ import { useTheme } from '@mui/material/styles';
 import MainCard from '../../../components/MainCard';
 import * as API from '../../../api';
 import NewDockerService from './newService';
+import { HjsonSourceToggle } from '../../../components/hjsonFormatControls';
 import { PERM_CREDENTIALS_READ } from '../../../utils/permissions';
 import { useClientInfos } from '../../../utils/hooks';
 import { useTranslation } from 'react-i18next';
@@ -56,41 +57,11 @@ const ContainerComposeEdit = ({ containerInfo, config, refresh, updatesAvailable
     <div style={{ maxWidth: '1000px', width: '100%', margin: 'auto' }}>
       <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
         <Typography variant="caption" color="text.secondary">
-          {showRuntime
-            ? 'Showing live runtime values (including image defaults)'
-            : 'Showing values that were explicitly set (image defaults excluded)'}
+          {t(showRuntime
+            ? 'mgmt.servapps.compose.sourceRuntimeOn'
+            : 'mgmt.servapps.compose.sourceRuntimeOff')}
         </Typography>
-        <FormControlLabel
-          control={
-            <Switch
-              checked={showRuntime}
-              onChange={(e) => setShowRuntime(e.target.checked)}
-              size="small"
-              sx={{
-                '& .MuiSwitch-switchBase.Mui-checked': {
-                  color: theme.palette.primary.main,
-                  '&:hover': { backgroundColor: theme.palette.primary.main + '22' },
-                },
-                '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
-                  backgroundColor: theme.palette.primary.main,
-                  opacity: 1,
-                },
-                '& .MuiSwitch-track': {
-                  backgroundColor: theme.palette.mode === 'dark'
-                    ? theme.palette.grey[600]
-                    : theme.palette.grey[400],
-                  opacity: 1,
-                },
-              }}
-            />
-          }
-          label={
-            <Typography variant="body2" sx={{ color: theme.palette.text.primary }}>
-              Show runtime values
-            </Typography>
-          }
-          sx={{ '& .MuiFormControlLabel-label': { color: theme.palette.text.primary } }}
-        />
+        <HjsonSourceToggle runtime={showRuntime} onChange={setShowRuntime} />
       </Stack>
       {exportedCompose && <NewDockerService edit service={exportedCompose} refresh={refreshAll} comments={savedComments} />}
     </div>

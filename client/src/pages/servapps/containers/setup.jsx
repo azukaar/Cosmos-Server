@@ -29,6 +29,7 @@ import ResponsiveButton from "../../../components/responseiveButton";
 import { useTranslation } from 'react-i18next';
 import PermissionGuard from '../../../components/permissionGuard';
 import { PERM_RESOURCES } from '../../../utils/permissions';
+import { HjsonSourceToggle } from '../../../components/hjsonFormatControls';
 
 const containerInfoFrom = (values) => {
   const labels = {};
@@ -111,28 +112,50 @@ const DockerContainerSetup = ({
   // /export?from=initial for existing containers. When available, the form is
   // initialized from these values instead of the live runtime state.
   const [configuredData, setConfiguredData] = useState(null);
+  // Same two views as the Compose tab: false = the config the user set
+  // (container vs image diff), true = everything Docker resolved at runtime.
+  const [showRuntime, setShowRuntime] = useState(false);
 
   React.useEffect(() => {
     if (newContainer || !containerInfo || !containerInfo.Name) return;
     let cancelled = false;
-    API.docker
-      .exportContainer(containerInfo.Name.replace("/", ""), "initial")
-      .then((res) => {
-        if (!cancelled && res && res.data) setConfiguredData(res.data);
-      })
-      .catch(() => {});
+    // The diff only exists server-side: falling back to the live inspect data
+    // would mix the two views, so the last fetched config stays while runtime
+    // mode is on (inspect data is the fallback either way).
+    if (!showRuntime) {
+      API.docker
+        .exportContainer(containerInfo.Name.replace("/", ""), "initial")
+        .then((res) => {
+          if (!cancelled && res && res.data) setConfiguredData(res.data);
+        })
+        .catch(() => {});
+    }
     return () => { cancelled = true; };
-  }, [containerInfo.Name, newContainer]);
+  }, [containerInfo.Name, newContainer, showRuntime]);
 
   const wrapCard = (children) => {
     if (noCard) return children;
-    return <MainCard title={t('mgmt.servapps.newContainerTitle')}>{children}</MainCard>;
+    return (
+      <MainCard
+        title={t('mgmt.servapps.newContainerTitle')}
+        // The set/runtime switch belongs to the card itself, right of the
+        // title — the same control as the Compose tab's toolbar.
+        secondary={
+          !newContainer && containerInfo && containerInfo.Name ? (
+            <HjsonSourceToggle runtime={showRuntime} onChange={setShowRuntime} />
+          ) : null
+        }
+      >
+        {children}
+      </MainCard>
+    );
   };
 
   const initialValues = useMemo(() => {
-    // Prefer the explicitly-set (diff) config; fall back to runtime containerInfo.
+    // Runtime view uses the live inspect data as-is; otherwise prefer the
+    // explicitly-set (diff) config and fall back to containerInfo.
     return (
-      initialValuesFromExport(configuredData) || {
+      (!showRuntime && initialValuesFromExport(configuredData)) || {
         name: containerInfo.Name.replace("/", ""),
         image: containerInfo.Config.Image,
         restartPolicy: containerInfo.HostConfig.RestartPolicy.Name,
@@ -165,6 +188,7 @@ const DockerContainerSetup = ({
     );
   }, [
     configuredData,
+    showRuntime,
     containerInfo.Config.Env,
     containerInfo.Config.Image,
     containerInfo.Config.Labels,

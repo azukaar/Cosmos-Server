@@ -1,5 +1,5 @@
 // material-ui
-import { Alert, IconButton, Snackbar, Stack, Switch, Tooltip, Typography, useTheme } from '@mui/material';
+import { Alert, FormControlLabel, IconButton, Snackbar, Stack, Switch, Tooltip, Typography, useTheme } from '@mui/material';
 import { CopyOutlined, DownloadOutlined } from '@ant-design/icons';
 import * as React from 'react';
 import { useState } from 'react';
@@ -244,6 +244,48 @@ export const HjsonFormatToggle = ({ value, onChange, tooltip, ariaLabel }) => {
 // format on screen, switch unchanged. The onValueChange wrapper is what tells the
 // two apart (the editor reports its own undo/redo through it too), so the stack is
 // re-seeded only for a write from outside the editor and typed edits stay undoable.
+// Which config a screen shows: the values the user set (container config minus
+// image defaults) or everything Docker resolved at runtime. Shared by the
+// compose editor and the Docker setup form so both offer the identical switch.
+export const HjsonSourceToggle = ({ runtime, onChange, label }) => {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  return (
+    <FormControlLabel
+      control={
+        <Switch
+          checked={runtime}
+          onChange={(e) => onChange(e.target.checked)}
+          size="small"
+          inputProps={{ 'aria-label': label || t('mgmt.servapps.compose.sourceRuntimeSwitch') }}
+          sx={{
+            '& .MuiSwitch-switchBase.Mui-checked': {
+              color: theme.palette.primary.main,
+              '&:hover': { backgroundColor: theme.palette.primary.main + '22' },
+            },
+            '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+              backgroundColor: theme.palette.primary.main,
+              opacity: 1,
+            },
+            '& .MuiSwitch-track': {
+              backgroundColor: theme.palette.mode === 'dark'
+                ? theme.palette.grey[600]
+                : theme.palette.grey[400],
+              opacity: 1,
+            },
+          }}
+        />
+      }
+      label={
+        <Typography variant="body2" sx={{ color: theme.palette.text.primary }}>
+          {label || t('mgmt.servapps.compose.sourceRuntimeSwitch')}
+        </Typography>
+      }
+      sx={{ '& .MuiFormControlLabel-label': { color: theme.palette.text.primary } }}
+    />
+  );
+};
+
 export const useEditorSession = (text, onValueChange) => {
   const editorRef = React.useRef(null);
   const reported = React.useRef(text);
