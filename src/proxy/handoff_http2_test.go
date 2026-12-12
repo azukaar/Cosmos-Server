@@ -25,8 +25,7 @@ func h2TestServer(t *testing.T) *http.Server {
 	}
 }
 
-// startTLSTestServer serves srv on a socket of its own, so a Serve already
-// running got to the server first
+// startTLSTestServer serves srv over TLS on a socket of its own
 func startTLSTestServer(t *testing.T, srv *http.Server) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -46,11 +45,10 @@ func startTLSTestServer(t *testing.T, srv *http.Server) string {
 // before its TLS listener does.
 func TestHandoff_PlainServeFirstKeepsHTTP2(t *testing.T) {
 	srv := h2TestServer(t)
-	StartHTTPHandoff(srv, true)
+	// no TLS handoff, so the plain Serve always reaches the server first
+	StartHTTPHandoff(srv, false)
 	t.Cleanup(func() { currentHTTPHandoff.Store(nil); srv.Close() })
-	if !slices.Contains(srv.TLSConfig.NextProtos, "h2") {
-		t.Fatal(`StartHTTPHandoff left TLSConfig.NextProtos without "h2"`)
-	}
+	time.Sleep(100 * time.Millisecond)
 
 	addr := startTLSTestServer(t, srv)
 

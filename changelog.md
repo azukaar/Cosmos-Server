@@ -1,3 +1,6 @@
+## Version 0.24.2
+ - Fix HTTP/2 randomly dying after a restart of the HTTPS server, making the UI unreachable from browsers
+
 ## Version 0.24.0
  - Each domain now has its own HTTPS and DynDNS settings (existing HTTPS setups are migrated automatically)
  - DynDNS: Cosmos can manage your DNS records on Cloudflare, Route53, OVH, Gandi, DigitalOcean, Hetzner, Porkbun, Namecheap, deSEC and DuckDNS
